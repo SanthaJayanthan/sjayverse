@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../models/deck.dart';
 import '../providers/app_provider.dart';
 import 'deck_form_screen.dart';
+import 'card_list_screen.dart';
 
 class DeckListScreen extends StatelessWidget {
   const DeckListScreen({super.key});
@@ -74,6 +75,12 @@ class DeckListScreen extends StatelessWidget {
                 title: Text(deck.title),
                 subtitle: Text('$text\n$count cards'),
                 isThreeLine: true,
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => CardListScreen(deck: deck)),
+                  );
+                },
                 trailing: PopupMenuButton<String>(
                   onSelected: (value) {
                     if (value == 'edit') {
