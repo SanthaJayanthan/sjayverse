@@ -50,7 +50,10 @@ class DeckListScreen extends StatelessWidget {
     final app = context.watch<AppProvider>();
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Sjayverse'),
+        title: const Text(
+          'SJAYverse',
+          style: TextStyle(color: Colors.blue, fontWeight: FontWeight.bold),
+        ),
         actions: [
           if (app.isSyncing)
             const Padding(
