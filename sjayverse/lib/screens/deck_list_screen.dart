@@ -31,7 +31,20 @@ class DeckListScreen extends StatelessWidget {
       context.read<AppProvider>().deleteDeck(deck);
     }
   }
-
+  Future<void> _sync(BuildContext context) async {
+    final app = context.read<AppProvider>();
+    await app.syncNow();
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          app.isOnline
+              ? 'Synced with server'
+              : 'Cannot reach the server. Working offline.',
+        ),
+      ),
+    );
+  }
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppProvider>();
@@ -52,14 +65,14 @@ class DeckListScreen extends StatelessWidget {
             IconButton(
               icon: Icon(app.isOnline ? Icons.cloud_done : Icons.cloud_off),
               tooltip: app.isOnline ? 'Online - tap to sync' : 'Offline - tap to retry',
-              onPressed: app.syncNow,
+              onPressed: () => _sync(context),
             ),
         ],
       ),
       body: app.decks.isEmpty
           ? const Center(child: Text('No decks yet. Tap + to add one.'))
           : RefreshIndicator(
-        onRefresh: app.syncNow,
+        onRefresh: () => _sync(context),
         child: ListView.builder(
           itemCount: app.decks.length,
           itemBuilder: (context, index) {
@@ -102,6 +115,16 @@ class DeckListScreen extends StatelessWidget {
               ),
             );
           },
+        ),
+      ),
+      bottomNavigationBar: app.isOnline
+          ? null
+          : Container(
+        color: Colors.orange.shade100,
+        padding: const EdgeInsets.all(12),
+        child: const Text(
+          'Offline - changes are saved on your phone and will sync later.',
+          textAlign: TextAlign.center,
         ),
       ),
       floatingActionButton: FloatingActionButton(
