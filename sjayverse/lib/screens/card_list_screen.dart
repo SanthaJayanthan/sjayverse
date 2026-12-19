@@ -55,6 +55,42 @@ class CardListScreen extends StatelessWidget {
           ),
         ],
       ),
+      body: cards.isEmpty
+          ? const Center(child: Text('No cards yet. Tap + to add one.'))
+          : ListView.builder(
+        itemCount: cards.length,
+        itemBuilder: (context, index) {
+          final card = cards[index];
+          return Card(
+            margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: ListTile(
+              title: Text(card.question),
+              subtitle: Text(card.answer),
+              trailing: PopupMenuButton<String>(
+                onSelected: (value) {
+                  if (value == 'edit') {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => CardFormScreen(
+                          deckId: deck.id,
+                          card: card,
+                        ),
+                      ),
+                    );
+                  } else {
+                    _confirmDelete(context, card);
+                  }
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'edit', child: Text('Edit')),
+                  PopupMenuItem(value: 'delete', child: Text('Delete')),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
       floatingActionButton: FloatingActionButton(
         onPressed: () {
           Navigator.push(

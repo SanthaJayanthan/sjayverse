@@ -1,65 +1,83 @@
 const express = require('express');
 const cors = require('cors');
 const fs = require('fs');
+const { DatabaseSync } = require('node:sqlite');
 
 const app = express();
 app.use(cors());
 app.use(express.json());
 
-const FILE = 'data.json';
+const db = new DatabaseSync('studydeck.db');
 
-function load() {
-  if (!fs.existsSync(FILE)) return { decks: [], cards: [] };
-  return JSON.parse(fs.readFileSync(FILE, 'utf8'));
-}
+db.exec(`
+  CREATE TABLE IF NOT EXISTS decks (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    description TEXT DEFAULT '',
+    updatedAt TEXT
+  );
+  CREATE TABLE IF NOT EXISTS cards (
+    id TEXT PRIMARY KEY,
+    deckId TEXT NOT NULL,
+    question TEXT NOT NULL,
+    answer TEXT NOT NULL,
+    updatedAt TEXT
+  );
+`);
 
-function save(data) {
-  fs.writeFileSync(FILE, JSON.stringify(data, null, 2));
+const deckCount = db.prepare('SELECT COUNT(*) AS n FROM decks').get().n;
+if (deckCount === 0 && fs.existsSync('data.json')) {
+  const old = JSON.parse(fs.readFileSync('data.json', 'utf8'));
+  const addDeck = db.prepare('INSERT OR REPLACE INTO decks VALUES (?, ?, ?, ?)');
+  const addCard = db.prepare('INSERT OR REPLACE INTO cards VALUES (?, ?, ?, ?, ?)');
+  old.decks.forEach((d) => addDeck.run(d.id, d.title, d.description || '', d.updatedAt));
+  old.cards.forEach((c) => addCard.run(c.id, c.deckId, c.question, c.answer, c.updatedAt));
+  console.log('Imported old data from data.json');
 }
 
 app.get('/decks', (req, res) => {
-  res.json(load().decks);
+  res.json(db.prepare('SELECT * FROM decks').all());
 });
 
 // CREATE
 app.post('/decks', (req, res) => {
   const { id, title, description } = req.body;
   if (!title) return res.status(400).json({ error: 'Title is required' });
-  const data = load();
+  
   const deck = {
     id: id || Date.now().toString(),
     title,
     description: description || '',
     updatedAt: new Date().toISOString(),
   };
-  data.decks.push(deck);
-  save(data);
+  db.prepare('INSERT OR REPLACE INTO decks VALUES (?, ?, ?, ?)').run(
+    deck.id, deck.title, deck.description, deck.updatedAt
+  );
   res.status(201).json(deck);
 });
 
 // UPDATE
 app.put('/decks/:id', (req, res) => {
-  const data = load();
-  const deck = data.decks.find((d) => d.id === req.params.id);
+  const deck = db.prepare('SELECT * FROM decks WHERE id = ?').get(req.params.id);
   if (!deck) return res.status(404).json({ error: 'Deck not found' });
-  deck.title = req.body.title || deck.title;
-  deck.description = req.body.description ?? deck.description;
-  deck.updatedAt = new Date().toISOString();
-  save(data);
-  res.json(deck);
+  const title = req.body.title || deck.title;
+  const description = req.body.description ?? deck.description;
+  const updatedAt = new Date().toISOString();
+  db.prepare('UPDATE decks SET title = ?, description = ?, updatedAt = ? WHERE id = ?').run(
+    title, description, updatedAt, req.params.id
+  );
+  res.json({ id: req.params.id, title, description, updatedAt });
 });
 
 // DELETE
 app.delete('/decks/:id', (req, res) => {
-  const data = load();
-  data.decks = data.decks.filter((d) => d.id !== req.params.id);
-  data.cards = data.cards.filter((c) => c.deckId !== req.params.id);
-  save(data);
+  db.prepare('DELETE FROM cards WHERE deckId = ?').run(req.params.id);
+  db.prepare('DELETE FROM decks WHERE id = ?').run(req.params.id);
   res.json({ message: 'Deck deleted' });
 });
 
 app.get('/decks/:id/cards', (req, res) => {
-  res.json(load().cards.filter((c) => c.deckId === req.params.id));
+    res.json(db.prepare('SELECT * FROM cards WHERE deckId = ?').all(req.params.id));
 });
 
 // CREATE
@@ -68,7 +86,7 @@ app.post('/cards', (req, res) => {
   if (!deckId || !question || !answer) {
     return res.status(400).json({ error: 'deckId, question and answer are required' });
   }
-  const data = load();
+  
   const card = {
     id: id || Date.now().toString(),
     deckId,
@@ -76,28 +94,28 @@ app.post('/cards', (req, res) => {
     answer,
     updatedAt: new Date().toISOString(),
   };
-  data.cards.push(card);
-  save(data);
+  db.prepare('INSERT OR REPLACE INTO cards VALUES (?, ?, ?, ?, ?)').run(
+    card.id, card.deckId, card.question, card.answer, card.updatedAt
+  );
   res.status(201).json(card);
 });
 
 // UPDATE
 app.put('/cards/:id', (req, res) => {
-  const data = load();
-  const card = data.cards.find((c) => c.id === req.params.id);
+  const card = db.prepare('SELECT * FROM cards WHERE id = ?').get(req.params.id);
   if (!card) return res.status(404).json({ error: 'Card not found' });
-  card.question = req.body.question || card.question;
-  card.answer = req.body.answer || card.answer;
-  card.updatedAt = new Date().toISOString();
-  save(data);
-  res.json(card);
+  const question = req.body.question || card.question;
+  const answer = req.body.answer || card.answer;
+  const updatedAt = new Date().toISOString();
+  db.prepare('UPDATE cards SET question = ?, answer = ?, updatedAt = ? WHERE id = ?').run(
+    question, answer, updatedAt, req.params.id
+  );
+  res.json({ id: req.params.id, deckId: card.deckId, question, answer, updatedAt });
 });
 
 // DELETE
 app.delete('/cards/:id', (req, res) => {
-  const data = load();
-  data.cards = data.cards.filter((c) => c.id !== req.params.id);
-  save(data);
+  db.prepare('DELETE FROM cards WHERE id = ?').run(req.params.id);
   res.json({ message: 'Card deleted' });
 });
 
